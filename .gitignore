@@ -1,0 +1,29 @@
+# 本地数据与密钥（永不进仓库）
+config.json
+gmail.json
+mail163.json
+google_calendar.json
+*.db
+*.db-wal
+*.db-shm
+*.log
+credentials/
+ics/
+summaries/
+dumps/
+report.html
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# 打包产物
+packaging/output/
+
+build.log
+packaging/*.spec

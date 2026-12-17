@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mail-schedule-kit"
+version = "0.1.0"
+description = "邮件 → AI → 日程库 / 日程日报 / Google 日历 的自动化日程管理桌面程序"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+gui = ["pywebview>=4.0"]
+google = [
+    "google-api-python-client>=2.0",
+    "google-auth-httplib2",
+    "google-auth-oauthlib",
+]
+full = ["pywebview>=4.0", "google-api-python-client>=2.0", "google-auth-httplib2", "google-auth-oauthlib"]
+
+[project.scripts]
+mailctl = "mailctl.app:main"
+
+[tool.setuptools.packages.find]
+include = ["mailctl*"]
+
+[tool.setuptools.package-data]
+mailctl = ["assets/*"]
