@@ -1,3 +1,132 @@
+**English** | [简体中文](#简体中文)
+
+# MailSchedule
+
+Turn your Gmail inbox into an automated schedule: **new mail arrives → background real-time fetch → AI structuring (classify / summarize / extract times, places, deadlines, links) → write local schedule DB → push to Google Calendar → render local HTML daily report**. A desktop program, single exe, all configuration done inside the app — no command line needed.
+
+> **Privacy note**: when AI processing is enabled, mail subjects and bodies are sent to the AI endpoint you configure (e.g. DeepSeek). Program sends no telemetry; all credentials stay on your machine under `%APPDATA%\MailSchedule\`.
+
+## Features
+
+- **Real-time Gmail watcher**: IMAP IDLE push (read-only, never marks read, never deletes, never sends), auto-reconnect on drop; new mail lands in the DB within seconds.
+- **AI processing**: any OpenAI-compatible `/chat/completions` API (DeepSeek / OpenAI / local Ollama …) analyses incoming mail in batches:
+  - 7 categories: Registration confirmed / Open to register / Assessment·Exam / Application failed / Admin notice / Personal / Ads
+  - Extracts items: name, topic (Jobs · Grad / Programs · Contests / Talks · Training / Courses / Certs · Exams / Perks / Other), time, location, deadline, link, Chinese description + English original
+  - Decides deterministic events and idempotently pushes them to Google Calendar (three calendars: Main / Pending / Bus)
+- **Local daily report**: single-file HTML, cumulative waterfall, multi-select topic filters (remembered), search, active/ended filter, monthly AI cost card.
+- **English / 中文 UI**: toggle with `EN / 中` in the top-right corner of the report; language selector in the settings page; both pages stay in sync.
+- **Dark mode**: Follow system / Light / Dark cycle (shared theme and memory across both pages).
+- **Settings page (HTML page inside the same window)**: three sections — AI API / Gmail / Google Calendar — each with a "Test" button; once all green, start the background watcher and enable autostart with one click.
+- **Desktop notification**: a non-activating card in the bottom-right corner after each processed batch (Windows).
+
+## Usage (exe)
+
+1. Run `MailSchedule.exe` (or a renamed build such as `日程日报.exe`). The window opens on the daily report first; **the top-right corner has `EN / 中` language toggle and a "⚙ Settings" button** which switches to the settings page inside the same window (top-left "← Back to Daily Report" returns).
+2. **① AI API**: fill Base URL, Model, API Key → click "Test connection" → ✅ means reachable.
+3. **② Gmail**: fill email address + 16-char "App password" ([create here](https://myaccount.google.com/apppasswords), enable 2-Step Verification first) → click "Test connection".
+4. **③ Google Calendar (optional)**:
+   - In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create a project → enable Google Calendar API → create a "Desktop app" OAuth client → download JSON;
+   - Click "Choose client_secret.json…" to select it;
+   - Click "Authorize with Google" → system browser opens consent page → after consent the app auto-checks and creates/binds the three calendars "Main / Pending / Bus".
+5. Turn all three lights green → "Start background watcher"; check "Start watcher at login" if desired.
+6. The home page is the daily report: it auto-refreshes when new mail has been processed (checks DB changes every ~3–4 s and rebuilds automatically).
+
+Config lives in `%APPDATA%\MailSchedule\config.json` (override the folder with env `MAILSCHEDULE_HOME`).
+The data directory defaults to the same folder (`schedule.db`, `report.html`, `credentials\`, logs); you can also point the `storage` section at an existing data folder and keep its file names, e.g.:
+
+```json
+"storage": {
+  "data_dir": "D:\\\\my-schedule",
+  "db_file": "schedule.db",
+  "report_file": "report.html",
+  "ledger_file": "",
+  "credentials_dir": ""
+}
+```
+
+## Command line (dev / advanced users)
+
+```bash
+pip install -e ".[full]"
+python -m mailctl                 # open the daily report window (= exe home)
+python -m mailctl --watch         # background watcher (IMAP IDLE + AI pipeline)
+python -m mailctl --report --rebuild --no-open   # rebuild report HTML from the DB only
+```
+
+## Build the exe
+
+Requires Windows + Python 3.10+:
+
+```bat
+pip install pyinstaller pywebview google-api-python-client google-auth-oauthlib
+python packaging\\build_exe.py
+:: custom product name:
+python packaging\\build_exe.py 日程日报
+```
+
+Output: `packaging\\output\\MailSchedule\\MailSchedule.exe` (PyInstaller onedir, icon from `assets/app.ico`; pass a name to produce `packaging\\output\\<name>\\<name>.exe`).
+Unsigned, so the first run may trigger Windows SmartScreen ("Unknown publisher") → "More info → Run anyway".
+
+## How it works
+
+```
+Gmail (IMAP read-only)
+   │ watcher.py: IMAP IDLE push; new mail → emails table summary_kind='pending'
+   │             (all inbox mail, no domain whitelist; 40 s debounce batches)
+   ▼
+pipeline.py → AI API (ai_client.py, OpenAI-compatible /chat/completions)
+   │ strict JSON: category / summary / action / deadline / event_time
+   │               items[] (with topic) / calendar_events[]
+   ├─→ emails: summary, category, deadline
+   ├─→ items: structured entries (the report cards)
+   ├─→ translations: Chinese description pairs
+   ├─→ calsync.py: idempotent Google Calendar push (UID dedupe, ledger write-back)
+   └─→ report.py: rebuild report.html (daily report)
+   ▼
+app.py window: pywebview shows the report; watches DB changes every few seconds, auto-rebuilds + reloads
+settings_ui.py: connectivity checks (AI / Gmail / Google)
+```
+
+- Ads stay in the DB tagged `广告` and never become items; personal mail is hidden from items by default (both only affect the local mail table, never the report or calendar).
+- Calendar rules live in `SYSTEM_PROMPT` in `pipeline.py`: only "company campus-recruiting deadlines / company talks & fairs / interviews & exams / assessment deadlines / explicit registration-open reminders / venue booking confirmations" go to the calendar; ordinary activity deadlines don't.
+- Topic filter chips: `Jobs·Grad / Programs·Contests / Talks·Training / Courses / Certs·Exams / Perks / Other`, tagged by AI when extracting items; edit the prompt in `pipeline.py` for your own scenario.
+
+## Layout
+
+```
+mailctl/
+  app.py           main entry & single window (pywebview): report page + top-right ⚙ settings + pywebview.api
+  settings_page.py settings page HTML (shown in the same window)
+  settings_ui.py   three connectivity check functions (_check_ai / _check_gmail / _check_google)
+  config.py        config / paths (%APPDATA%\MailSchedule)
+  ai_client.py     OpenAI-compatible client + token usage accounting
+  fetch_gmail.py   Gmail IMAP read-only fetcher (manual backfill)
+  watcher.py       IMAP IDLE background watcher + debounce queue
+  pipeline.py      AI batching → DB writes → calendar push → report rebuild
+  calsync.py / calmgr.py   Google Calendar OAuth / idempotent push / ledger
+  report.py        daily report HTML generator (render / filter / cost card)
+  assets/notify-mail.ps1   Windows bottom-right notification card
+  assets/app.ico           app icon
+packaging/         PyInstaller build script
+tests/             unit tests (python -m unittest discover tests)
+```
+
+## Known limitations
+
+- Gmail only (IMAP + 16-char app password); other IMAP hosts can be changed in `fetch_gmail.py`.
+- Google OAuth needs your own GCP project; in testing mode refresh tokens expire in 7 days, publish the app for long-lived tokens (fine for personal use).
+- Windows build; the Python core is cross-platform, but the notification card and autostart are Windows-specific.
+- "Monthly AI cost" is estimated from deepseek-flash public pricing; adjust the constants in `ai_client.py` for other providers.
+
+## License
+
+MIT
+
+
+---
+
+## 简体中文
+
 # MailSchedule
 
 把邮箱变成自动化日程管理：**新邮件到 Gmail → 后台实时抓取 → AI 结构化（分类 / 摘要 / 抽取时间地点截止链接）→ 写日程库 → 推送 Google 日历 → 生成本地「日程日报」**。桌面程序，单 exe，所有配置在程序内完成，不需要碰命令行。
