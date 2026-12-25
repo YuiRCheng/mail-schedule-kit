@@ -4,7 +4,7 @@
 
 Turn your Gmail inbox into an automated schedule: **new mail arrives → background real-time fetch → AI structuring (classify / summarize / extract times, places, deadlines, links) → write local schedule DB → push to Google Calendar → render local HTML daily report**. A desktop program, single exe, all configuration done inside the app — no command line needed.
 
-> **Privacy note**: when AI processing is enabled, mail subjects and bodies are sent to the AI endpoint you configure (e.g. DeepSeek). Program sends no telemetry; all credentials stay on your machine under `%APPDATA%\MailSchedule\`.
+> **Privacy note**: when AI processing is enabled, mail subjects and bodies are sent to the AI endpoint you configure (e.g. DeepSeek). The app sends no telemetry; all credentials stay on your machine under `%APPDATA%\MailSchedule\`.
 
 ## Features
 
